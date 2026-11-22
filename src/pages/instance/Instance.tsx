@@ -34,7 +34,8 @@ const Instance = memo(({ node }: InstanceProps) => {
     [node, liveData]
   );
 
-  const { stats, isOnline, trafficPercentage } = useNodeCommons(nodeWithStats);
+  const { stats, isOnline, load, trafficPercentage } =
+    useNodeCommons(nodeWithStats);
   const { t } = useLocale();
 
   const swapValue = useMemo(() => {
@@ -142,16 +143,7 @@ const Instance = memo(({ node }: InstanceProps) => {
             </div>
           }
         />
-        <InfoItem
-          label={t("instancePage.load")}
-          value={
-            stats && isOnline
-              ? `${stats.load.toFixed(2)} | ${stats.load5.toFixed(
-                  2
-                )} | ${stats.load15.toFixed(2)}`
-              : t("node.notAvailable")
-          }
-        />
+        <InfoItem label={t("instancePage.load")} value={load} />
         <InfoItem
           label={t("instancePage.runtime")}
           value={formatUptime(stats?.uptime || 0)}

@@ -12,7 +12,7 @@ import {
   Menu,
 } from "lucide-react";
 import { forwardRef, useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAppConfig } from "@/config";
 import { useTheme } from "@/hooks/useTheme";
 import { useIsMobile } from "@/hooks/useMobile";
@@ -104,7 +104,7 @@ const ThemeMenuItems = ({
 const ViewModeSwitcher = ({ isMobile }: { isMobile?: boolean }) => {
   const { viewMode, setViewMode } = useTheme();
   const { t } = useLocale();
-  const Icon = ViewModeIcons[viewMode];
+  const Icon = ViewModeIcons[viewMode] ?? Grid3X3;
 
   if (isMobile) {
     return (
@@ -139,7 +139,7 @@ const ViewModeSwitcher = ({ isMobile }: { isMobile?: boolean }) => {
 const ThemeSwitcher = ({ isMobile }: { isMobile?: boolean }) => {
   const { rawAppearance, setAppearance } = useTheme();
   const { t } = useLocale();
-  const Icon = ThemeIcons[rawAppearance];
+  const Icon = ThemeIcons[rawAppearance] ?? Sun;
 
   if (isMobile) {
     return (
@@ -323,12 +323,12 @@ export const Header = forwardRef<HTMLElement, HeaderProps>((props, ref) => {
         className="rounded-none w-full flex items-center justify-center">
         <div className="w-(--main-width) max-w-screen-2xl py-2 flex items-center justify-between">
           <div className="flex items-center theme-text-shadow text-accent-foreground">
-            <a href="/" className="flex items-center gap-2 text-2xl font-bold">
+            <Link to="/" className="flex items-center gap-2 text-2xl font-bold">
               {enableLogo && logoUrl && (
                 <img src={logoUrl} alt="logo" className="h-8" />
               )}
               {enableTitle && <span>{titleText}</span>}
-            </a>
+            </Link>
           </div>
 
           {!isInstancePage &&

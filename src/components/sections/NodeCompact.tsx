@@ -103,7 +103,7 @@ export const NodeCompact = ({ node, onShowDetails }: NodeCompactProps) => {
             <span>{load}</span>
           </div>
         </div>
-        <div className="flex grid grid-cols-2">
+        <div className="grid grid-cols-2">
           <div className="flex items-center col-span-1">
             <GaugeIcon className="size-5 text-(--accent-11) mr-2" />
             <div>
@@ -147,7 +147,7 @@ export const NodeCompact = ({ node, onShowDetails }: NodeCompactProps) => {
             </div>
           </div>
         </div>
-        <div className="flex grid grid-cols-2">
+        <div className="grid grid-cols-2">
           <span className="col-span-1">
             <span className="mr-1">{t("node.expiredAt")}</span>
             <span>{expired_at}</span>

@@ -1,8 +1,10 @@
-import { useState, useEffect, createContext, useContext } from "react";
+import { useState, useEffect, useRef, createContext, useContext } from "react";
 import { useIsMobile } from "@/hooks/useMobile";
 import { useAppConfig } from "@/config";
-import { DEFAULT_CONFIG, allAppearance } from "@/config/default";
+import { DEFAULT_CONFIG, allAppearance, allColors } from "@/config/default";
 import type { AppearanceType, ColorType, ViewModeType } from "@/config/default";
+
+const allViewModes: ViewModeType[] = ["grid", "table", "compact"];
 
 type themeAppearanceType = "light" | "dark";
 const defaultThemeAppearance: themeAppearanceType = "light";
@@ -89,30 +91,42 @@ export const useSystemTheme = (
   return appearance as themeAppearanceType;
 };
 
+const readStoredValue = <T>(
+  key: string,
+  validator?: (value: any) => value is T
+): { found: boolean; value?: T } => {
+  try {
+    const storedValue = localStorage.getItem(key);
+    if (storedValue !== null) {
+      const parsedValue = JSON.parse(storedValue);
+      if (!validator || validator(parsedValue)) {
+        return { found: true, value: parsedValue as T };
+      }
+    }
+  } catch (error) {
+    console.error("Error parsing stored state:", error);
+  }
+  return { found: false };
+};
+
 const useStoredState = <T>(
   key: string,
   defaultValue: T,
   validator?: (value: any) => value is T
-): [T, React.Dispatch<React.SetStateAction<T>>] => {
+): [T, React.Dispatch<React.SetStateAction<T>>, boolean] => {
   const { enableLocalStorage } = useAppConfig();
+  const initialRef = useRef<{ found: boolean; value?: T } | null>(null);
+  if (initialRef.current === null) {
+    initialRef.current = enableLocalStorage
+      ? readStoredValue(key, validator)
+      : { found: false };
+  }
 
-  const [state, setState] = useState<T>(() => {
-    if (enableLocalStorage) {
-      try {
-        const storedValue = localStorage.getItem(key);
-        if (storedValue) {
-          const parsedValue = JSON.parse(storedValue);
-          if (!validator || validator(parsedValue)) {
-            return parsedValue as T;
-          }
-        }
-      } catch (error) {
-        console.error("Error parsing stored state:", error);
-        // Fallback to default value if parsing fails
-      }
-    }
-    return defaultValue;
-  });
+  const [state, setState] = useState<T>(() =>
+    initialRef.current?.found
+      ? (initialRef.current.value as T)
+      : defaultValue
+  );
 
   useEffect(() => {
     if (enableLocalStorage) {
@@ -124,11 +138,12 @@ const useStoredState = <T>(
     }
   }, [key, state, enableLocalStorage]);
 
-  return [state, setState];
+  return [state, setState, initialRef.current.found];
 };
 
 export const useThemeManager = () => {
   const {
+    enableLocalStorage,
     selectedDefaultAppearance,
     selectThemeColor,
     selectedDefaultView,
@@ -145,22 +160,74 @@ export const useThemeManager = () => {
 
   const [color, setColor] = useStoredState<ColorType>(
     "color",
-    selectThemeColor
+    selectThemeColor,
+    (v): v is ColorType => allColors.includes(v)
   );
 
-  const [viewMode, setViewMode] = useStoredState<ViewModeType>(
-    "nodeViewMode",
-    selectedDefaultView
-  );
+  const defaultViewForViewport: ViewModeType =
+    isMobile && selectMobileDefaultView
+      ? selectMobileDefaultView
+      : selectedDefaultView;
+
+  const [viewMode, setViewMode, hasStoredViewMode] =
+    useStoredState<ViewModeType>(
+      "nodeViewMode",
+      defaultViewForViewport,
+      (v): v is ViewModeType => allViewModes.includes(v)
+    );
+
+  const prevDefaultsRef = useRef({
+    enableLocalStorage,
+    selectedDefaultAppearance,
+    selectThemeColor,
+    selectedDefaultView,
+    selectMobileDefaultView,
+    isMobile,
+  });
 
   useEffect(() => {
-    if (selectMobileDefaultView && isMobile) {
-      setViewMode(selectMobileDefaultView);
+    const prev = prevDefaultsRef.current;
+    const configViewChanged =
+      prev.selectedDefaultView !== selectedDefaultView ||
+      prev.selectMobileDefaultView !== selectMobileDefaultView;
+    const viewportChanged = prev.isMobile !== isMobile;
+
+    if (!enableLocalStorage || configViewChanged || (viewportChanged && !hasStoredViewMode)) {
+      setViewMode(defaultViewForViewport);
     }
-    if (!isMobile) {
-      setViewMode(selectedDefaultView);
+
+    if (!enableLocalStorage || prev.selectThemeColor !== selectThemeColor) {
+      setColor(selectThemeColor);
     }
-  }, [isMobile, selectMobileDefaultView, selectedDefaultView, setViewMode]);
+
+    if (
+      !enableLocalStorage ||
+      prev.selectedDefaultAppearance !== selectedDefaultAppearance
+    ) {
+      setAppearance(selectedDefaultAppearance);
+    }
+
+    prevDefaultsRef.current = {
+      enableLocalStorage,
+      selectedDefaultAppearance,
+      selectThemeColor,
+      selectedDefaultView,
+      selectMobileDefaultView,
+      isMobile,
+    };
+  }, [
+    enableLocalStorage,
+    selectedDefaultAppearance,
+    selectThemeColor,
+    selectedDefaultView,
+    selectMobileDefaultView,
+    isMobile,
+    defaultViewForViewport,
+    hasStoredViewMode,
+    setViewMode,
+    setColor,
+    setAppearance,
+  ]);
 
   const [statusCardsVisibility, setStatusCardsVisibility] = useStoredState(
     "statusCardsVisibility",
@@ -168,7 +235,9 @@ export const useThemeManager = () => {
       const visibility: { [key: string]: boolean } = {};
       defaultstatusCardsVisibility.split(",").forEach((item) => {
         const [key, value] = item.split(":");
-        visibility[key] = value === "true";
+        if (key) {
+          visibility[key.trim()] = value?.trim() === "true";
+        }
       });
       return visibility as ThemeContextType["statusCardsVisibility"];
     })()
@@ -179,10 +248,6 @@ export const useThemeManager = () => {
   ) => {
     setStatusCardsVisibility((prev) => ({ ...prev, ...newVisibility }));
   };
-
-  useEffect(() => {
-    setColor(selectThemeColor);
-  }, [selectThemeColor, setColor]);
 
   const resolvedAppearance = useSystemTheme(appearance);
 

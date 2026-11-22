@@ -326,7 +326,7 @@
                 "name": "流量进度条样式",
                 "type": "select",
                 "options": "circular,linear",
-                "default": "circular",
+                "default": "linear",
                 "help": "设置流量进度条样式为 circular（环形）或 linear（线形）"
             },
             {

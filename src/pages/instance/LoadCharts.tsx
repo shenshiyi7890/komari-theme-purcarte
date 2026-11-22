@@ -48,9 +48,10 @@ const LoadCharts = memo(
         id: "cpu",
         title: t("chart.cpu"),
         type: "area",
-        value: liveData?.cpu
-          ? `${liveData.cpu.toFixed(2)}%`
-          : t("node.notAvailable"),
+        value:
+          liveData?.cpu != null
+            ? `${liveData.cpu.toFixed(2)}%`
+            : t("node.notAvailable"),
         dataKey: "cpu",
         yAxisDomain: [0, 100],
         yAxisFormatter: (value: number, index: number) =>
@@ -67,7 +68,7 @@ const LoadCharts = memo(
         value: (
           <Flex gap="0" direction="column" align="end">
             <label>
-              {liveData?.ram
+              {liveData?.ram != null
                 ? `${formatBytes(liveData.ram)} / ${formatBytes(
                     node?.mem_total || 0
                   )}`
@@ -76,7 +77,7 @@ const LoadCharts = memo(
             <label>
               {node?.swap_total === 0
                 ? t("node.off")
-                : liveData?.swap
+                : liveData?.swap != null
                 ? `${formatBytes(liveData.swap)} / ${formatBytes(
                     node?.swap_total || 0
                   )}`
@@ -111,11 +112,12 @@ const LoadCharts = memo(
         id: "disk",
         title: t("chart.disk"),
         type: "area",
-        value: liveData?.disk
-          ? `${formatBytes(liveData.disk)} / ${formatBytes(
-              node?.disk_total || 0
-            )}`
-          : t("node.notAvailable"),
+        value:
+          liveData?.disk != null
+            ? `${formatBytes(liveData.disk)} / ${formatBytes(
+                node?.disk_total || 0
+              )}`
+            : t("node.notAvailable"),
         dataKey: "disk",
         yAxisDomain: [0, node?.disk_total || 100],
         yAxisFormatter: (value: number, index: number) =>
@@ -162,7 +164,7 @@ const LoadCharts = memo(
           },
         ],
         yAxisFormatter: (value: number, index: number) =>
-          index !== 0 ? formatBytes(value) : "",
+          index !== 0 ? formatBytes(value, true) : "",
         data: chartData,
       },
       {
@@ -172,10 +174,16 @@ const LoadCharts = memo(
         value: (
           <Flex gap="0" align="end" direction="column">
             <span>
-              {t("chart.tcpPrefix")} {liveData?.connections}
+              {t("chart.tcpPrefix")}{" "}
+              {liveData?.connections != null
+                ? liveData.connections
+                : t("node.notAvailable")}
             </span>
             <span>
-              {t("chart.udpPrefix")} {liveData?.connections_udp}
+              {t("chart.udpPrefix")}{" "}
+              {liveData?.connections_udp != null
+                ? liveData.connections_udp
+                : t("node.notAvailable")}
             </span>
           </Flex>
         ),
@@ -199,7 +207,8 @@ const LoadCharts = memo(
         id: "process",
         title: t("chart.processes"),
         type: "line",
-        value: liveData?.process || t("node.notAvailable"),
+        value:
+          liveData?.process != null ? liveData.process : t("node.notAvailable"),
         dataKey: "process",
         color: colors[0],
         yAxisFormatter: (value: number, index: number) =>

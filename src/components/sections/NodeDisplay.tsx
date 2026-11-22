@@ -1,12 +1,14 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import type { NodeData } from "@/types/node";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAppConfig } from "@/config";
 import { useLocale } from "@/config/hooks";
 import Instance from "@/pages/instance/Instance";
-import PingChart from "@/pages/instance/PingChart";
+import Loading from "@/components/loading";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
+
+const PingChart = lazy(() => import("@/pages/instance/PingChart"));
 
 interface NodeDetailModalProps {
   node: NodeData;
@@ -17,20 +19,42 @@ export const NodeDetailModal = ({ node, onClose }: NodeDetailModalProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const isClosingRef = useRef(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleClose = useCallback(() => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    setIsClosing(true);
+    setIsOpen(false);
+    const closeDelay = window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches
+      ? 0
+      : 440;
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, closeDelay);
+  }, [onClose]);
 
   useEffect(() => {
     setIsOpen(true);
     closeButtonRef.current?.focus();
-  }, []);
 
-  const handleClose = () => {
-    setIsClosing(true);
-    setIsOpen(false);
-    const closeDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? 0
-      : 440;
-    setTimeout(onClose, closeDelay);
-  };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [handleClose]);
 
   const { pingChartTimeInPreview, enableInstanceDetail, enablePingChart } =
     useAppConfig();
@@ -61,7 +85,14 @@ export const NodeDetailModal = ({ node, onClose }: NodeDetailModalProps) => {
           <div className="space-y-4 @container">
             {enableInstanceDetail && node && <Instance node={node} />}
             {enablePingChart && (
-              <PingChart node={node} hours={pingChartTimeInPreview} />
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center min-h-90">
+                    <Loading text={t("chart.loading")} />
+                  </div>
+                }>
+                <PingChart node={node} hours={pingChartTimeInPreview} />
+              </Suspense>
             )}
             {!enableInstanceDetail && !enablePingChart && (
               <div className="flex items-center justify-center h-[calc(80vh-132px)]">

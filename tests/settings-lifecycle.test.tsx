@@ -16,6 +16,7 @@ interface ProbeSnapshot {
   active: {
     visualPreset: ConfigOptions["visualPreset"];
     backgroundAlignment: string;
+    titleText: string;
   };
   preview: ConfigOptions | null;
 }
@@ -37,6 +38,8 @@ interface LifecycleHarness {
   root: Root;
   savedPayloads: ConfigOptions[];
   successToasts: ToastSuccessCall[];
+  errorToasts: unknown[];
+  setSaveResult: (result: { status: "success" | "error"; message: string; data: null }) => void;
   closeCount: () => number;
   cleanup: () => Promise<void>;
   clickButton: (label: string) => Promise<void>;
@@ -172,6 +175,7 @@ const ConfigProbe = () => {
     active: {
       visualPreset: config.visualPreset,
       backgroundAlignment: config.backgroundAlignment,
+      titleText: config.titleText,
     },
     preview: previewConfig,
   };
@@ -188,11 +192,18 @@ const createHarness = async (
   const originalSaveThemeSettings = apiService.saveThemeSettings;
   const originalFetch = globalThis.fetch;
   const originalToastSuccess = toast.success;
+  const originalToastError = toast.error;
   let persistedSettings: object = initialSettings;
+  let nextSaveResult: { status: "success" | "error"; message: string; data: null } = {
+    status: "success",
+    message: "",
+    data: null,
+  };
   let closeCalls = 0;
   let includePanel = true;
   const savedPayloads: ConfigOptions[] = [];
   const successToasts: ToastSuccessCall[] = [];
+  const errorToasts: unknown[] = [];
 
   apiService.checkSiteStatus = async () => ({
     status: "public",
@@ -201,8 +212,10 @@ const createHarness = async (
   apiService.saveThemeSettings = async (_theme, settings) => {
     const payload = settings as ConfigOptions;
     savedPayloads.push(payload);
-    persistedSettings = payload;
-    return { status: "success", message: "", data: null };
+    if (nextSaveResult.status === "success") {
+      persistedSettings = payload;
+    }
+    return nextSaveResult;
   };
   globalThis.fetch = async () =>
     new Response(JSON.stringify({ configuration: { data: [] } }), {
@@ -212,6 +225,10 @@ const createHarness = async (
     successToasts.push({ message, options });
     return `success-${successToasts.length}`;
   }) as typeof toast.success;
+  toast.error = ((message: unknown) => {
+    errorToasts.push(message);
+    return `error-${errorToasts.length}`;
+  }) as typeof toast.error;
 
   const container = dom.window.document.getElementById("root");
   assert.ok(container);
@@ -304,6 +321,7 @@ const createHarness = async (
     apiService.saveThemeSettings = originalSaveThemeSettings;
     globalThis.fetch = originalFetch;
     toast.success = originalToastSuccess;
+    toast.error = originalToastError;
     restore();
   };
 
@@ -319,6 +337,10 @@ const createHarness = async (
     root,
     savedPayloads,
     successToasts,
+    errorToasts,
+    setSaveResult: (result) => {
+      nextSaveResult = result;
+    },
     closeCount: () => closeCalls,
     cleanup,
     clickButton,
@@ -415,6 +437,7 @@ test("Close clears preview and restores the persisted runtime config", async (t)
   assert.deepEqual(harness.readSnapshot().active, {
     visualPreset: "purcarte",
     backgroundAlignment: "contain,bottom",
+    titleText: "Lifecycle Test",
   });
   assert.equal(harness.savedPayloads.length, 0);
 });
@@ -515,4 +538,38 @@ test("the real import toast Save callback saves the resolved imported config", a
   assert.equal(harness.savedPayloads[0].visualPreset, "nezha");
   assertCompletePreview(harness.savedPayloads[0]);
   assert.equal(harness.readSnapshot().preview, null);
+});
+
+test("live preview updates active titleText before saving", async (t) => {
+  const harness = await createHarness(t, { titleText: "Persisted Title" });
+  assert.equal(harness.readSnapshot().active.titleText, "Persisted Title");
+
+  await harness.importConfig({ titleText: "Previewed Title" });
+  await harness.waitFor(
+    () => harness.readSnapshot().active.titleText === "Previewed Title",
+    "active titleText should reflect previewConfig"
+  );
+
+  assert.equal(harness.readSnapshot().active.titleText, "Previewed Title");
+});
+
+test("failed saveThemeSettings response shows error toast and keeps panel open", async (t) => {
+  const harness = await createHarness(t, { visualPreset: "purcarte" });
+  await harness.importConfig({ visualPreset: "nezha" });
+  const successCountBeforeSave = harness.successToasts.length;
+  harness.setSaveResult({
+    status: "error",
+    message: "HTTP error! status: 401",
+    data: null,
+  });
+
+  await harness.clickButton("保存");
+  await harness.waitFor(
+    () => harness.errorToasts.length === 1,
+    "failed save should emit toast.error"
+  );
+
+  assert.equal(harness.successToasts.length, successCountBeforeSave);
+  assert.equal(harness.closeCount(), 0);
+  assert.equal(harness.readSnapshot().preview?.visualPreset, "nezha");
 });

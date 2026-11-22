@@ -60,6 +60,8 @@ const AppRoutes = ({
     selectedGroup,
     setSelectedGroup,
     handleSort,
+    sortKey,
+    sortOrder,
   } = useNodeListCommons(searchTerm);
   const { statusCardsVisibility, setStatusCardsVisibility } = useTheme();
   const { enableGroupedBar, selectedHeaderStyle, selectedFooterStyle } =
@@ -75,6 +77,8 @@ const AppRoutes = ({
     selectedGroup,
     onSelectGroup: setSelectedGroup,
     onSort: handleSort,
+    sortKey,
+    sortDirection: sortOrder,
   };
 
   const homeViewportRef = useRef<HTMLDivElement | null>(null);
@@ -147,6 +151,8 @@ const AppRoutes = ({
                         stats={stats}
                         groups={groups}
                         handleSort={handleSort}
+                        sortKey={sortKey}
+                        sortOrder={sortOrder}
                       />
                     </main>
                     {selectedFooterStyle === "followContent" && (
@@ -217,8 +223,12 @@ export const AppContent = () => {
 
   useEffect(() => {
     const header = headerRef.current;
-    if (!header) return;
+    if (!header) {
+      setHeaderHeight(0);
+      return;
+    }
 
+    setHeaderHeight(header.offsetHeight);
     const resizeObserver = new ResizeObserver(() => {
       setHeaderHeight(header.offsetHeight);
     });
@@ -228,12 +238,16 @@ export const AppContent = () => {
     return () => {
       resizeObserver.disconnect();
     };
-  }, []);
+  }, [siteStatus]);
 
   useEffect(() => {
     const footer = footerRef.current;
-    if (!footer) return;
+    if (!footer) {
+      setFooterHeight(0);
+      return;
+    }
 
+    setFooterHeight(footer.offsetHeight);
     const resizeObserver = new ResizeObserver(() => {
       setFooterHeight(footer.offsetHeight);
     });
@@ -243,7 +257,7 @@ export const AppContent = () => {
     return () => {
       resizeObserver.disconnect();
     };
-  }, []);
+  }, [selectedFooterStyle]);
 
   useEffect(() => {
     if (isSettingsOpen && !isMobile) {

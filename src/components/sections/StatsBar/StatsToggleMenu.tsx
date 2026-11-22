@@ -38,7 +38,11 @@ export const StatsToggleMenu = memo(
             (key) => (
               <DropdownMenuItem
                 key={key}
-                className="flex items-center justify-between cursor-pointer">
+                className="flex items-center justify-between gap-3 cursor-pointer"
+                onSelect={(e) => {
+                  e.preventDefault();
+                  setDisplayOptions({ [key]: !displayOptions[key] });
+                }}>
                 <span>
                   {
                     {
@@ -52,6 +56,7 @@ export const StatsToggleMenu = memo(
                 </span>
                 <Switch
                   checked={displayOptions[key]}
+                  onClick={(e) => e.stopPropagation()}
                   onCheckedChange={(checked) =>
                     setDisplayOptions({ [key]: checked })
                   }

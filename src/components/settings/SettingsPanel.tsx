@@ -44,22 +44,31 @@ const SettingsPanel = ({ isOpen, onClose }: SettingsPanelProps) => {
   const toastId = useRef<string | number | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchSettingsConfig = async () => {
       if (publicSettings?.theme) {
         try {
           const response = await fetch(
-            `/themes/${publicSettings.theme}/komari-theme.json`
+            `/themes/${encodeURIComponent(publicSettings.theme)}/komari-theme.json`
           );
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
           const data = await response.json();
-          setSettingsConfig(data.configuration.data);
+          if (!cancelled && Array.isArray(data?.configuration?.data)) {
+            setSettingsConfig(data.configuration.data);
+          }
         } catch (error) {
-          console.error(t("setting.fetchError"), error);
+          console.error("Failed to fetch theme settings config:", error);
         }
       }
     };
 
     fetchSettingsConfig();
-  }, [publicSettings?.theme, t]);
+    return () => {
+      cancelled = true;
+    };
+  }, [publicSettings?.theme]);
 
   useEffect(() => {
     setEditingConfig(persistedConfig);
@@ -89,10 +98,13 @@ const SettingsPanel = ({ isOpen, onClose }: SettingsPanelProps) => {
   const saveConfig = useCallback(
     async (configToSave: ConfigOptions) => {
       try {
-        await apiService.saveThemeSettings(
+        const result = await apiService.saveThemeSettings(
           publicSettings?.theme || "",
           configToSave
         );
+        if (result?.status !== "success") {
+          throw new Error(result?.message || "Failed to save theme settings");
+        }
         setPreviewConfig(null);
         setIsPreviewing(false);
         toast.success(t("setting.saveSuccess"));
@@ -169,7 +181,8 @@ const SettingsPanel = ({ isOpen, onClose }: SettingsPanelProps) => {
   };
 
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
     if (file) {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -194,6 +207,7 @@ const SettingsPanel = ({ isOpen, onClose }: SettingsPanelProps) => {
       };
       reader.readAsText(file);
     }
+    input.value = "";
   };
 
   const panelClasses = isMobile

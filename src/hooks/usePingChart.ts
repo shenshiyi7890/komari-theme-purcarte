@@ -2,7 +2,37 @@ import { useState, useEffect } from "react";
 import { useNodeData } from "@/contexts/NodeDataContext";
 import type { PingHistoryResponse, NodeData } from "@/types/node";
 
-const cache = new Map<string, PingHistoryResponse>();
+const CACHE_TTL_MS = 60_000;
+const MAX_CACHE_ENTRIES = 50;
+
+interface CacheEntry {
+  data: PingHistoryResponse;
+  expiresAt: number;
+}
+
+const cache = new Map<string, CacheEntry>();
+
+const getCachedPingHistory = (key: string): PingHistoryResponse | null => {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.data;
+};
+
+const setCachedPingHistory = (key: string, data: PingHistoryResponse) => {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+};
 
 export const usePingChart = (node: NodeData | null, hours: number) => {
   const { getPingHistory } = useNodeData();
@@ -20,31 +50,40 @@ export const usePingChart = (node: NodeData | null, hours: number) => {
     }
 
     const cacheKey = `${node.uuid}-${hours}`;
-
-    if (cache.has(cacheKey)) {
-      setPingHistory(cache.get(cacheKey)!);
+    const cached = getCachedPingHistory(cacheKey);
+    if (cached) {
+      setPingHistory(cached);
+      setError(null);
       setLoading(false);
       return;
     }
 
+    let cancelled = false;
     setLoading(true);
     setError(null);
 
     const fetchHistory = async () => {
       try {
         const data = await getPingHistory(node.uuid, hours);
+        if (cancelled) return;
         if (data) {
-          cache.set(cacheKey, data);
+          setCachedPingHistory(cacheKey, data);
         }
         setPingHistory(data);
       } catch (err: any) {
+        if (cancelled) return;
         setError(err.message || "Failed to fetch history data");
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchHistory();
+    return () => {
+      cancelled = true;
+    };
   }, [node?.uuid, hours, getPingHistory]);
 
   return {

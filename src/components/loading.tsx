@@ -8,12 +8,14 @@ type LoadingProps = {
 };
 
 const Loading = ({ text, children, size, className }: LoadingProps) => {
+  const scaleValue = (size ? size * 10 : 50) / 100;
+
   return (
     <div
       className={`flex items-center justify-center flex-col w-full h-full ${
         className || ""
       }`}>
-      <div className={`showbox scale-${size ? size * 10 : 50}`}>
+      <div className="showbox" style={{ transform: `scale(${scaleValue})` }}>
         <div className="loader">
           <svg className="circular" viewBox="25 25 50 50">
             <circle

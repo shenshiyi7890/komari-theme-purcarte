@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { PublicInfo } from "@/types/node.d";
@@ -30,6 +31,7 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
   const [previewConfig, setPreviewConfig] = useState<ConfigOptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [isLoaded, setIsLoaded] = useState(false);
+  const loadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -53,7 +55,8 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
       }
       setConfig(mergedConfig);
 
-      // Initialize RPC
+      // Initialize / toggle RPC
+      let nextUseRpc = false;
       if (mergedConfig.enableJsonRPC2Api) {
         const versionInfo = await apiService.getVersion();
         if (versionInfo && versionInfo.version) {
@@ -65,25 +68,47 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
               (major === 1 && minor > 0) ||
               (major === 1 && minor === 0 && patch >= 7)
             ) {
-              apiService.useRpc = true;
-              getWsService().useRpc = true;
-              console.log("RPC has been enabled for API and WebSocket.");
+              nextUseRpc = true;
             }
           }
         }
       }
+
+      const wsService = getWsService();
+      const rpcChanged = wsService.useRpc !== nextUseRpc;
+      apiService.useRpc = nextUseRpc;
+      wsService.useRpc = nextUseRpc;
+      if (nextUseRpc) {
+        console.log("RPC has been enabled for API and WebSocket.");
+      }
+      if (rpcChanged && wsService.isConnectedOrConnecting()) {
+        wsService.disconnect();
+        wsService.connect();
+      }
     } catch (error) {
       console.error("Failed to initialize site:", error);
       setConfig(DEFAULT_CONFIG);
-      setSiteStatus("private-unauthenticated");
+      setSiteStatus("public");
     } finally {
       setLoading(false);
-      setTimeout(() => setIsLoaded(true), 300);
+      if (loadTimerRef.current !== null) {
+        clearTimeout(loadTimerRef.current);
+      }
+      loadTimerRef.current = setTimeout(() => {
+        loadTimerRef.current = null;
+        setIsLoaded(true);
+      }, 300);
     }
   }, []);
 
   useEffect(() => {
     loadConfig();
+    return () => {
+      if (loadTimerRef.current !== null) {
+        clearTimeout(loadTimerRef.current);
+        loadTimerRef.current = null;
+      }
+    };
   }, [loadConfig]);
 
   const texts = useMemo(() => {
@@ -116,6 +141,11 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
     [config, previewConfig]
   );
 
+  const resolvedTitleText =
+    activeConfig.titleText ||
+    publicSettings?.sitename ||
+    DEFAULT_CONFIG.titleText;
+
   if (!isLoaded || !config) {
     return (
       <Loading text="加载配置中..." className={!loading ? "fade-out" : ""} />
@@ -126,7 +156,7 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
     <ConfigContext.Provider
       value={{
         ...activeConfig,
-        titleText: config?.titleText || DEFAULT_CONFIG.titleText,
+        titleText: resolvedTitleText,
         publicSettings,
         siteStatus,
         texts,

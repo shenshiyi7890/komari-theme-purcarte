@@ -4,6 +4,37 @@ import { useIsMobile } from "@/hooks/useMobile";
 import { useTheme } from "@/hooks/useTheme";
 import { getBlurCssValue } from "@/config/runtime";
 
+const isSafeUrl = (url: string): boolean => {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
+const formatCssUrl = (url: string): string => {
+  if (!isSafeUrl(url)) return "none";
+  const escaped = url.trim().replace(/["\\]/g, "\\$&");
+  return `url("${escaped}")`;
+};
+
+const sanitizeCssColor = (color: string): string | null => {
+  const trimmed = color.trim();
+  if (!trimmed || /[;{}]/.test(trimmed)) return null;
+  if (
+    typeof CSS !== "undefined" &&
+    typeof CSS.supports === "function" &&
+    !CSS.supports("color", trimmed)
+  ) {
+    return null;
+  }
+  return trimmed;
+};
+
 export function DynamicContent({ children }: { children: ReactNode }) {
   const config = useAppConfig();
   const isMobile = useIsMobile();
@@ -37,25 +68,32 @@ export function DynamicContent({ children }: { children: ReactNode }) {
       : getUrlFromConfig(videoBackgroundUrl);
   }, [config, isMobile, getUrlFromConfig]);
 
-  const dynamicStyles = useMemo(() => {
-    if (!config) return "";
-    const { mainWidth, enableBlur, blurValue, blurBackgroundColor } = config;
-    const styles: string[] = [];
+  useEffect(() => {
+    if (!config) return;
+    const rootStyle = document.documentElement.style;
+    const { enableBlur, blurValue, blurBackgroundColor } = config;
 
-    styles.push(`--main-width: ${mainWidth}vw;`);
-    styles.push(`--body-background-url: url(${imageUrl});`);
-    styles.push(`--purcarte-blur: ${getBlurCssValue(enableBlur, blurValue)};`);
+    rootStyle.setProperty("--body-background-url", formatCssUrl(imageUrl));
+    rootStyle.setProperty(
+      "--purcarte-blur",
+      getBlurCssValue(enableBlur, blurValue)
+    );
 
     const colors = blurBackgroundColor.split("|").map((color) => color.trim());
-    if (colors.length >= 2) {
-      styles.push(`--card-light: ${colors[0]};`);
-      styles.push(`--card-dark: ${colors[1]};`);
-    } else if (colors.length === 1) {
-      styles.push(`--card-light: ${colors[0]};`);
-      styles.push(`--card-dark: ${colors[0]};`);
+    const lightColor = sanitizeCssColor(colors[0] || "");
+    const darkColor = sanitizeCssColor(colors[1] || colors[0] || "");
+
+    if (lightColor) {
+      rootStyle.setProperty("--card-light", lightColor);
+    } else {
+      rootStyle.removeProperty("--card-light");
     }
 
-    return `:root { ${styles.join(" ")} }`;
+    if (darkColor) {
+      rootStyle.setProperty("--card-dark", darkColor);
+    } else {
+      rootStyle.removeProperty("--card-dark");
+    }
   }, [config, imageUrl]);
 
   useEffect(() => {
@@ -74,24 +112,35 @@ export function DynamicContent({ children }: { children: ReactNode }) {
     const imageBackground = document.getElementById("image-background");
     const videoBackground = document.getElementById(
       "video-background"
-    ) as HTMLVideoElement;
-    const [size, position] = config.backgroundAlignment
+    ) as HTMLVideoElement | null;
+    const [rawSize, rawPosition] = (config.backgroundAlignment || "cover,top")
       .split(",")
       .map((s) => s.trim());
+    const size = rawSize || "cover";
+    const position = rawPosition || "top";
 
     if (imageBackground) {
-      imageBackground.style.backgroundImage = `url(${imageUrl})`;
-      imageBackground.style.backgroundSize = size;
+      imageBackground.style.backgroundImage = formatCssUrl(imageUrl);
+      imageBackground.style.backgroundSize =
+        size === "fill" ? "100% 100%" : size;
       imageBackground.style.backgroundPosition = position;
     }
 
     if (videoBackground) {
-      if (config.enableVideoBackground && videoUrl) {
-        videoBackground.src = videoUrl;
+      if (config.enableVideoBackground && isSafeUrl(videoUrl)) {
+        if (videoBackground.getAttribute("src") !== videoUrl) {
+          videoBackground.src = videoUrl;
+        }
         videoBackground.style.objectFit = size;
         videoBackground.style.objectPosition = position;
         videoBackground.style.display = "block";
+        void videoBackground.play?.().catch(() => undefined);
       } else {
+        videoBackground.pause?.();
+        if (videoBackground.hasAttribute("src")) {
+          videoBackground.removeAttribute("src");
+          videoBackground.load?.();
+        }
         videoBackground.style.display = "none";
       }
     }
@@ -103,11 +152,8 @@ export function DynamicContent({ children }: { children: ReactNode }) {
   ]);
 
   return (
-    <>
-      <style>{dynamicStyles}</style>
-      <div className="fade-in" data-visual-preset={config.visualPreset}>
-        {children}
-      </div>
-    </>
+    <div className="fade-in" data-visual-preset={config.visualPreset}>
+      {children}
+    </div>
   );
 }

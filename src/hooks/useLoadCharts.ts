@@ -19,46 +19,62 @@ export const useLoadCharts = (node: NodeData | null, hours: number) => {
   // Fetch historical data
   useEffect(() => {
     if (isRealtime || !node?.uuid) return;
+    let cancelled = false;
 
     const fetchHistoricalData = async () => {
       setLoading(true);
       setError(null);
       try {
         const data = await getLoadHistory(node.uuid, hours);
+        if (cancelled) return;
         const records = data?.records || [];
         setHistoricalData(records);
         setIsDataEmpty(records.length === 0);
-
         setRealtimeData([]); // Clear realtime data
       } catch (err: any) {
+        if (cancelled) return;
         setError(err.message || "Failed to fetch historical data");
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchHistoricalData();
-  }, [node?.uuid, hours, getLoadHistory, isRealtime, isDataEmpty]);
+    return () => {
+      cancelled = true;
+    };
+  }, [node?.uuid, hours, getLoadHistory, isRealtime]);
 
   // Fetch initial real-time data and handle WebSocket updates
   useEffect(() => {
     if (!isRealtime || !node?.uuid) return;
+    let cancelled = false;
 
     const fetchInitialRealtimeData = async () => {
       setLoading(true);
       setError(null);
       try {
         const data = await getRecentLoadHistory(node.uuid);
+        if (cancelled) return;
         setRealtimeData(data?.records || []);
         setHistoricalData([]); // Clear historical data
+        setIsDataEmpty(false);
       } catch (err: any) {
+        if (cancelled) return;
         setError(err.message || "Failed to fetch initial real-time data");
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchInitialRealtimeData();
+    return () => {
+      cancelled = true;
+    };
   }, [node?.uuid, getRecentLoadHistory, isRealtime]);
 
   // Separate effect for WebSocket updates
@@ -105,22 +121,16 @@ export const useLoadCharts = (node: NodeData | null, hours: number) => {
 
   const chartData = useMemo(() => {
     const rawData = isRealtime ? realtimeData : historicalData;
-    const mappedData = rawData.map((record) => ({
-      ...record,
-      time: new Date(record.time).getTime(),
-    }));
-
     if (isRealtime) {
-      return mappedData;
+      return rawData.map((record) => ({
+        ...record,
+        time: new Date(record.time).getTime(),
+      }));
     }
 
     const minute = 60;
     const hour = minute * 60;
-
-    const stringifiedData = mappedData.map((d) => ({
-      ...d,
-      time: new Date(d.time).toISOString(),
-    }));
+    const stringifiedData = [...rawData];
 
     // 确定与当前采样方案匹配的间隔，以便进行时间差比较
     const intervalSeconds =
@@ -172,11 +182,13 @@ export const useLoadCharts = (node: NodeData | null, hours: number) => {
   }, [isRealtime, realtimeData, historicalData, hours]);
 
   const memoryChartData = useMemo(() => {
+    const memTotal = node?.mem_total || 0;
+    const swapTotal = node?.swap_total || 0;
     return chartData.map((item) => ({
       ...item,
-      ram: ((item.ram ?? 0) / (node?.mem_total ?? 1)) * 100,
+      ram: memTotal > 0 ? ((item.ram ?? 0) / memTotal) * 100 : 0,
       ram_raw: item.ram,
-      swap: ((item.swap ?? 0) / (node?.swap_total ?? 1)) * 100,
+      swap: swapTotal > 0 ? ((item.swap ?? 0) / swapTotal) * 100 : 0,
       swap_raw: item.swap,
     }));
   }, [chartData, node?.mem_total, node?.swap_total]);

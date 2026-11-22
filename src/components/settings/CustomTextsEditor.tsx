@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { defaultTexts } from "@/config/locales";
 import {
   flattenObject,
@@ -23,8 +23,8 @@ const CustomTextsEditor = ({
   onPageChange,
 }: CustomTextsEditorProps) => {
   const [editingTexts, setEditingTexts] = useState<Record<string, string>>({});
-  const flatDefaultTexts = flattenObject(defaultTexts);
-  const topLevelKeys = Object.keys(defaultTexts);
+  const flatDefaultTexts = useMemo(() => flattenObject(defaultTexts), []);
+  const topLevelKeys = useMemo(() => Object.keys(defaultTexts), []);
 
   useEffect(() => {
     setEditingTexts(parseCustomTexts(value));
@@ -55,7 +55,7 @@ const CustomTextsEditor = ({
       ) : (
         <>
           {Object.keys(flatDefaultTexts)
-            .filter((key) => key.startsWith(page) && !key.endsWith("._"))
+            .filter((key) => key.startsWith(`${page}.`) && !key.endsWith("._"))
             .map((key) => (
               <div key={key} className="mb-2">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">

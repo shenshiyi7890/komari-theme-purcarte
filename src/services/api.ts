@@ -94,25 +94,29 @@ class ApiService {
       if (response.status === "success" && response.data) {
         return Object.values(response.data);
       }
-      return [];
+      throw new Error(response.message || "Failed to fetch nodes");
     }
     const response = await this.get<NodeData[]>("/api/nodes");
     if ("status" in response && response.status === "success") {
-      return (response as ApiResponse<NodeData[]>).data;
+      return (response as ApiResponse<NodeData[]>).data || [];
     }
-    return [];
+    throw new Error(response.message || "Failed to fetch nodes");
   }
 
   // 获取指定节点的最近状态
   async getNodeRecentStats(uuid: string): Promise<RpcNodeStatus[]> {
     if (this.useRpc) {
-      const response = await this.rpcCall<{ records: RpcNodeStatus[] }>(
+      const response = await this.rpcCall<{ records?: RpcNodeStatus[] }>(
         "common:getNodeRecentStatus",
         { uuid }
       );
-      return response.status === "success" ? response.data.records : [];
+      return response.status === "success" && Array.isArray(response.data?.records)
+        ? response.data.records
+        : [];
     }
-    const response = await this.get<NodeStats[]>(`/api/recent/${uuid}`);
+    const response = await this.get<NodeStats[]>(
+      `/api/recent/${encodeURIComponent(uuid)}`
+    );
     if (response.status === "success" && Array.isArray(response.data)) {
       return response.data.map((stats) =>
         convertNodeStatsToRpcNodeStatus(stats, uuid, true)
@@ -133,7 +137,7 @@ class ApiService {
         type: "load",
       });
       if (response.status === "success" && response.data) {
-        if (response.data.records[uuid]) {
+        if (response.data.records && response.data.records[uuid]) {
           return {
             count: response.data.count,
             records: response.data.records[uuid],
@@ -146,7 +150,11 @@ class ApiService {
     const response = await this.get<{
       count: number;
       records: HistoryRecord[];
-    }>(`/api/records/load?uuid=${uuid}&hours=${hours}`);
+    }>(
+      `/api/records/load?uuid=${encodeURIComponent(uuid)}&hours=${encodeURIComponent(
+        String(hours)
+      )}`
+    );
     return response.status === "success" ? response.data : null;
   }
 
@@ -162,11 +170,11 @@ class ApiService {
         type: "ping",
       });
       if (response.status === "success" && response.data) {
-        if (response.data[uuid]) {
+        if (Array.isArray(response.data[uuid])) {
           return {
             count: response.data[uuid].length,
             records: response.data[uuid],
-            tasks: response.data.tasks,
+            tasks: response.data.tasks || [],
           };
         }
         return response.data;
@@ -174,7 +182,9 @@ class ApiService {
       return null;
     }
     const response = await this.get<PingHistoryResponse>(
-      `/api/records/ping?uuid=${uuid}&hours=${hours}`
+      `/api/records/ping?uuid=${encodeURIComponent(uuid)}&hours=${encodeURIComponent(
+        String(hours)
+      )}`
     );
     return response.status === "success" ? response.data : null;
   }
@@ -227,8 +237,10 @@ class ApiService {
     status: SiteStatus;
     publicInfo: PublicInfo | null;
   }> {
-    const publicInfoResponse = await this.getPublicSettings();
-    const meResponse = await this.getUserInfo();
+    const [publicInfoResponse, meResponse] = await Promise.all([
+      this.getPublicSettings(),
+      this.getUserInfo(),
+    ]);
     const isLoggedIn = meResponse?.logged_in || false;
 
     if (publicInfoResponse) {
@@ -250,7 +262,10 @@ class ApiService {
         return { status: "public", publicInfo: publicInfoResponse };
       }
     }
-    return { status: "private-unauthenticated", publicInfo: null };
+    return {
+      status: isLoggedIn ? "authenticated" : "public",
+      publicInfo: null,
+    };
   }
 
   async saveThemeSettings(
@@ -259,7 +274,9 @@ class ApiService {
   ): Promise<ApiResponse<any>> {
     try {
       const response = await fetch(
-        `${this.baseUrl}/api/admin/theme/settings?theme=${theme}`,
+        `${this.baseUrl}/api/admin/theme/settings?theme=${encodeURIComponent(
+          theme
+        )}`,
         {
           method: "POST",
           headers: {
@@ -295,6 +312,8 @@ export class WebSocketService {
   private listeners: Set<(data: any) => void> = new Set();
   private url: string;
   private statusInterval: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private isManuallyClosed = false;
   private rpcCallId = 1;
   public useRpc = false;
 
@@ -302,7 +321,14 @@ export class WebSocketService {
     this.url = url;
   }
 
+  isConnectedOrConnecting(): boolean {
+    return this.ws !== null && this.ws.readyState < WebSocket.CLOSING;
+  }
+
   connect() {
+    this.isManuallyClosed = false;
+    this.clearReconnectTimer();
+
     if (this.ws && this.ws.readyState < 2) {
       return;
     }
@@ -315,16 +341,21 @@ export class WebSocketService {
       }${endpoint}`;
 
     try {
-      this.ws = new WebSocket(wsUrl);
+      const socket = new WebSocket(wsUrl);
+      this.ws = socket;
 
-      this.ws.onopen = () => {
+      socket.onopen = () => {
+        if (this.ws !== socket || this.isManuallyClosed) {
+          socket.close();
+          return;
+        }
         console.log(`WebSocket connected to ${endpoint}`);
         this.reconnectAttempts = 0;
         this.sendUpdateRequest();
         this.startStatusUpdates();
       };
 
-      this.ws.onmessage = (event) => {
+      socket.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
           if (this.useRpc) {
@@ -356,28 +387,51 @@ export class WebSocketService {
         }
       };
 
-      this.ws.onclose = () => {
+      socket.onclose = () => {
+        if (this.ws === socket) {
+          this.ws = null;
+        }
         console.log("WebSocket disconnected");
         this.stopStatusUpdates();
-        this.reconnect();
+        if (!this.isManuallyClosed) {
+          this.reconnect();
+        }
       };
 
-      this.ws.onerror = (error) => {
+      socket.onerror = (error) => {
         console.error("WebSocket error:", error);
       };
     } catch (error) {
       console.error("Failed to connect WebSocket:", error);
-      this.reconnect();
+      if (!this.isManuallyClosed) {
+        this.reconnect();
+      }
+    }
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
   }
 
   private reconnect() {
+    if (this.isManuallyClosed) {
+      return;
+    }
+    this.clearReconnectTimer();
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;
       console.log(
         `Attempting to reconnect... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`
       );
-      setTimeout(() => this.connect(), this.reconnectInterval);
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectTimer = null;
+        if (!this.isManuallyClosed) {
+          this.connect();
+        }
+      }, this.reconnectInterval);
     } else {
       console.error("Max reconnection attempts reached");
     }
@@ -408,10 +462,17 @@ export class WebSocketService {
   }
 
   disconnect() {
+    this.isManuallyClosed = true;
+    this.clearReconnectTimer();
+    this.stopStatusUpdates();
     if (this.ws) {
-      this.ws.close();
+      const socket = this.ws;
       this.ws = null;
-      this.stopStatusUpdates();
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.onerror = null;
+      socket.close();
     }
   }
 

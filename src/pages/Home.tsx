@@ -28,7 +28,9 @@ interface HomePageProps {
   setSelectedGroup: (group: string) => void;
   stats: any;
   groups: string[];
-  handleSort: (key: any) => void;
+  handleSort: (key: any, direction?: "asc" | "desc") => void;
+  sortKey?: "trafficUp" | "trafficDown" | "speedUp" | "speedDown" | null;
+  sortOrder?: "asc" | "desc";
 }
 
 const HomePage: React.FC<HomePageProps> = ({
@@ -40,6 +42,8 @@ const HomePage: React.FC<HomePageProps> = ({
   stats,
   groups,
   handleSort,
+  sortKey,
+  sortOrder,
 }) => {
   const { viewMode, statusCardsVisibility, setStatusCardsVisibility } =
     useTheme();
@@ -114,6 +118,8 @@ const HomePage: React.FC<HomePageProps> = ({
           selectedGroup={selectedGroup}
           onSelectGroup={setSelectedGroup}
           onSort={handleSort}
+          sortKey={sortKey}
+          sortDirection={sortOrder}
         />
       )}
 

@@ -263,3 +263,38 @@ test("disabled blur always resolves to zero pixels", () => {
 test("enabled blur uses the configured blur value", () => {
   assert.equal(getBlurCssValue(true, 18), "18px");
 });
+
+test("normalization rejects NaN, Infinity, and invalid enum values", () => {
+  const config = resolveThemeConfig({
+    mainWidth: Number.NaN,
+    blurValue: Number.POSITIVE_INFINITY,
+    selectThemeColor: "not-a-color",
+    selectedDefaultView: "invalid-view",
+    selectedFooterStyle: "invalid-footer",
+    selectTrafficProgressStyle: "invalid-style",
+  });
+
+  assert.equal(config.mainWidth, DEFAULT_CONFIG.mainWidth);
+  assert.equal(config.blurValue, DEFAULT_CONFIG.blurValue);
+  assert.equal(config.selectThemeColor, DEFAULT_CONFIG.selectThemeColor);
+  assert.equal(config.selectedDefaultView, DEFAULT_CONFIG.selectedDefaultView);
+  assert.equal(config.selectedFooterStyle, DEFAULT_CONFIG.selectedFooterStyle);
+  assert.equal(
+    config.selectTrafficProgressStyle,
+    DEFAULT_CONFIG.selectTrafficProgressStyle
+  );
+});
+
+test("komari-theme.json selectTrafficProgressStyle default matches DEFAULT_CONFIG", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../../komari-theme.json", import.meta.url), "utf8")
+  ) as {
+    configuration: {
+      data: Array<{ key?: string; default?: unknown }>;
+    };
+  };
+  const field = manifest.configuration.data.find(
+    (entry) => entry.key === "selectTrafficProgressStyle"
+  );
+  assert.equal(field?.default, DEFAULT_CONFIG.selectTrafficProgressStyle);
+});

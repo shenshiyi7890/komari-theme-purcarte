@@ -33,7 +33,13 @@ const SettingItem = ({
 
   const handleBlur = () => {
     if (item.type === "number") {
-      onConfigChange(item.key, Number(localValue));
+      const trimmed = String(localValue).trim();
+      const parsed = Number(trimmed);
+      if (trimmed !== "" && Number.isFinite(parsed)) {
+        onConfigChange(item.key, parsed);
+      } else {
+        setLocalValue(currentValue);
+      }
     } else {
       onConfigChange(item.key, localValue);
     }

@@ -3,7 +3,27 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { deepMerge, getModifiedKeys, mergeTexts, parseCustomTexts } from "../src/utils/localeUtils.js";
+import {
+  deepMerge,
+  getModifiedKeys,
+  mergeTexts,
+  parseCustomTexts,
+  serializeCustomTexts,
+} from "../src/utils/localeUtils.js";
+
+test("serializeCustomTexts preserves spaces through round-trip parsing", () => {
+  const serialized = serializeCustomTexts({
+    "search.placeholder": "Search servers ",
+    "node.offline": " Offline ",
+  });
+  assert.deepEqual(
+    { ...parseCustomTexts(serialized) },
+    {
+      "search.placeholder": "Search servers ",
+      "node.offline": " Offline ",
+    }
+  );
+});
 
 test("custom texts reject prototype paths, unknown keys and non-leaf overrides", () => {
   const defaults = { chart: { title: "original", hint: "hint" } };

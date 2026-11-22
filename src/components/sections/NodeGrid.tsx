@@ -5,23 +5,21 @@ import {
   getOSImage,
   formatTrafficLimit,
 } from "@/utils";
+import { getProgressLevel } from "@/utils/progress";
 import type { NodeData } from "@/types/node";
 import { Link } from "react-router-dom";
 import {
+  Activity,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  CircleArrowDown,
+  CircleArrowUp,
+  Clock,
   CpuIcon,
   MemoryStickIcon,
   HardDriveIcon,
   Info,
 } from "lucide-react";
-import {
-  FaArrowCircleDown,
-  FaArrowCircleUp,
-  FaClock,
-  FaInfoCircle,
-  FaRegArrowAltCircleDown,
-  FaRegArrowAltCircleUp,
-} from "react-icons/fa";
-import "bootstrap-icons/font/bootstrap-icons.css";
 import Flag from "./Flag";
 import { Tag } from "../ui/tag";
 import { useNodeCommons } from "@/hooks/useNodeCommons";
@@ -45,13 +43,7 @@ const NezhaProgressRow = ({
   displayValue,
 }: NezhaProgressRowProps) => {
   const clampedValue = Math.max(0, Math.min(100, value));
-  const level = offline
-    ? "offline"
-    : clampedValue < 51
-    ? "normal"
-    : clampedValue < 81
-    ? "warning"
-    : "error";
+  const level = getProgressLevel(clampedValue, offline);
 
   return (
     <div className="nezha-reference-progress-row">
@@ -63,7 +55,9 @@ const NezhaProgressRow = ({
         />
         <span
           className="nezha-reference-progress-value"
-          style={{ left: `clamp(2em, calc(${clampedValue}% - 0.25em), calc(100% - 0.5em))` }}>
+          style={{
+            left: `clamp(2em, calc(${clampedValue}% - 0.25em), calc(100% - 0.5em))`,
+          }}>
           {displayValue ?? `${clampedValue.toFixed(0)}%`}
         </span>
       </div>
@@ -147,7 +141,10 @@ export const NodeGrid = ({
               <CardTitle className="nezha-reference-name truncate">
                 {node.name}
                 {!isOnline && (
-                  <span className="nezha-reference-offline">[已离线]</span>
+                  <span className="nezha-reference-offline">
+                    {" "}
+                    [{t("node.offline")}]
+                  </span>
                 )}
               </CardTitle>
             </div>
@@ -162,7 +159,7 @@ export const NodeGrid = ({
                 onShowDetails();
               }}
               aria-label={t("node.details", { name: node.name })}>
-              <FaInfoCircle />
+              <Info />
             </button>
           </div>
         </CardHeader>
@@ -170,42 +167,44 @@ export const NodeGrid = ({
         <CardContent className="nezha-reference-card-content">
           <div className="nezha-reference-divider" />
           <NezhaProgressRow
-            label="CPU"
+            label={t("node.cpu")}
             value={cpuUsage}
             offline={!isOnline}
           />
           <NezhaProgressRow
-            label="内存"
+            label={t("node.mem")}
             value={memUsage}
             offline={!isOnline}
           />
           {enableSwap && (
             <NezhaProgressRow
-              label="交换"
+              label={t("chart.swap")}
               value={swapUsage}
               offline={!isOnline}
               displayValue={
-                node.swap_total > 0 ? `${swapUsage.toFixed(0)}%` : "OFF"
+                node.swap_total > 0 ? `${swapUsage.toFixed(0)}%` : t("node.off")
               }
             />
           )}
           <NezhaProgressRow
-            label="硬盘"
+            label={t("node.disk")}
             value={diskUsage}
             offline={!isOnline}
           />
 
           <div className="nezha-reference-detail-row">
-            <span className="nezha-reference-row-label">网速</span>
+            <span className="nezha-reference-row-label">
+              {t("statsBar.networkSpeedShort")}
+            </span>
             <div className="nezha-reference-detail-value nezha-reference-transfer-values">
               <span className="nezha-reference-download">
-                <FaRegArrowAltCircleDown />
+                <CircleArrowDown />
                 {stats && isOnline
                   ? formatBytes(stats.net_in, true)
                   : t("node.notAvailable")}
               </span>
               <span className="nezha-reference-upload">
-                <FaRegArrowAltCircleUp />
+                <CircleArrowUp />
                 {stats && isOnline
                   ? formatBytes(stats.net_out, true)
                   : t("node.notAvailable")}
@@ -217,13 +216,13 @@ export const NodeGrid = ({
             <span className="nezha-reference-row-label">{t("node.traffic")}</span>
             <div className="nezha-reference-detail-value nezha-reference-transfer-values">
               <span className="nezha-reference-traffic">
-                <FaArrowCircleDown />
+                <ArrowDownCircle />
                 {stats && isOnline
                   ? formatBytes(stats.net_total_down)
                   : t("node.notAvailable")}
               </span>
               <span className="nezha-reference-traffic">
-                <FaArrowCircleUp />
+                <ArrowUpCircle />
                 {stats && isOnline
                   ? formatBytes(stats.net_total_up)
                   : t("node.notAvailable")}
@@ -232,35 +231,35 @@ export const NodeGrid = ({
           </div>
 
           <div className="nezha-reference-detail-row">
-            <span className="nezha-reference-row-label">信息</span>
+            <span className="nezha-reference-row-label">{t("node.info")}</span>
             <div className="nezha-reference-detail-value nezha-reference-hardware">
               <span>
-                <i aria-hidden="true" className="bi bi-cpu-fill" />
+                <CpuIcon aria-hidden="true" className="nezha-hw-icon" />
                 {node.cpu_cores} {t("node.cores")}
               </span>
               <span>
-                <i aria-hidden="true" className="bi bi-memory" />
+                <MemoryStickIcon aria-hidden="true" className="nezha-hw-icon" />
                 {formatBytes(node.mem_total).replace(/\s+(?=[KMGTPE]?B$)/, "")}
               </span>
               <span>
-                <i aria-hidden="true" className="bi bi-hdd" />
+                <HardDriveIcon aria-hidden="true" className="nezha-hw-icon" />
                 {formatBytes(node.disk_total).replace(/\s+(?=[KMGTPE]?B$)/, "")}
               </span>
             </div>
           </div>
 
           <div className="nezha-reference-detail-row">
-            <span className="nezha-reference-row-label">负载</span>
+            <span className="nezha-reference-row-label">{t("node.load")}</span>
             <div className="nezha-reference-detail-value nezha-reference-load">
-              <i aria-hidden="true" className="bi bi-activity" />
+              <Activity aria-hidden="true" className="nezha-hw-icon" />
               <span>{load}</span>
             </div>
           </div>
 
           <div className="nezha-reference-detail-row">
-            <span className="nezha-reference-row-label">在线</span>
+            <span className="nezha-reference-row-label">{t("node.online")}</span>
             <div className="nezha-reference-detail-value">
-              <FaClock className="nezha-reference-clock" />
+              <Clock className="nezha-reference-clock" />
               <span>
                 {isOnline && stats
                   ? formatUptime(stats.uptime)
@@ -297,7 +296,10 @@ export const NodeGrid = ({
             <CardTitle className="nezha-node-name truncate text-base font-bold">
               {node.name}
               {!isOnline && (
-                <span className="nezha-offline-label"> [Offline]</span>
+                <span className="nezha-offline-label">
+                  {" "}
+                  [{t("node.offline")}]
+                </span>
               )}
             </CardTitle>
           </div>

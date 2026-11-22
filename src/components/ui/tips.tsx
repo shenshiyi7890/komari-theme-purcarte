@@ -27,21 +27,12 @@ const Tips: React.FC<TipsProps & React.HTMLAttributes<HTMLDivElement>> = ({
   // determine whether to render a Dialog instead of a Popover
   const isDialog = mode === "dialog" || (mode === "auto" && isMobile);
 
-  const handleInteraction = () => {
-    // toggle when using Dialog (click) or on mobile (click)
-    if (isDialog || isMobile) {
-      setIsOpen(!isOpen);
-    }
-  };
-
   return (
     <div className="relative inline-block" {...props}>
       {isDialog ? (
         <Dialog.Root open={isOpen} onOpenChange={setIsOpen}>
           <Dialog.Trigger>
-            <div
-              className={`flex items-center justify-center rounded-full font-bold cursor-pointer `}
-              onClick={handleInteraction}>
+            <div className="flex items-center justify-center rounded-full font-bold cursor-pointer">
               {trigger ?? <Info color={color} size={size} />}
             </div>
           </Dialog.Trigger>
@@ -56,8 +47,7 @@ const Tips: React.FC<TipsProps & React.HTMLAttributes<HTMLDivElement>> = ({
         <Popover.Root open={isOpen} onOpenChange={setIsOpen}>
           <Popover.Trigger>
             <div
-              className={`flex items-center justify-center rounded-full font-bold cursor-pointer `}
-              onClick={isMobile ? handleInteraction : undefined}
+              className="flex items-center justify-center rounded-full font-bold cursor-pointer"
               onMouseEnter={!isMobile ? () => setIsOpen(true) : undefined}
               onMouseLeave={!isMobile ? () => setIsOpen(false) : undefined}>
               {trigger ?? <Info color={color} size={size} />}

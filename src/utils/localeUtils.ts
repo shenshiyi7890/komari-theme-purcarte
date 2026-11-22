@@ -50,7 +50,7 @@ export const serializeCustomTexts = (
   customTextsRecord: Record<string, string>
 ): string => {
   return Object.entries(customTextsRecord)
-    .map(([key, value]) => `${key.trim()}:${encodeURIComponent(value.trim())}`)
+    .map(([key, value]) => `${key.trim()}:${encodeURIComponent(value)}`)
     .join(",");
 };
 

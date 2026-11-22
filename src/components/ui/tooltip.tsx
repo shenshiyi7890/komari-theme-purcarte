@@ -45,12 +45,14 @@ export const CustomTooltip = ({
                 };
 
             let value = item.value;
-            if (series?.tooltipFormatter) {
+            if (value === null || value === undefined) {
+              value = "-";
+            } else if (series?.tooltipFormatter) {
               value = series.tooltipFormatter(value, item.payload);
             } else if (typeof value === "number") {
               value = `${value.toFixed(0)}`;
             } else {
-              value = value?.toString() || "-";
+              value = value.toString() || "-";
             }
 
             return (

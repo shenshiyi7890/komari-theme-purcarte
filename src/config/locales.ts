@@ -26,6 +26,7 @@ export const defaultTexts = {
     notSet: "未设置",
     uploadPrefix: "↑",
     downloadPrefix: "↓",
+    info: "信息",
   },
   header: {
     _: "标题栏",

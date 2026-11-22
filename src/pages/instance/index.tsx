@@ -20,9 +20,7 @@ const InstancePage = () => {
   const navigate = useNavigate();
   const { nodes: staticNodes, loading: nodesLoading } = useNodeData();
   const { liveData } = useLiveData();
-  useNodeData();
   const [staticNode, setStaticNode] = useState<NodeData | null>(null);
-  const [isReady, setIsReady] = useState(false);
   const [chartType, setChartType] = useState<"load" | "ping">("load");
   const [displayedChartType, setDisplayedChartType] = useState<"load" | "ping">(
     "load"
@@ -100,10 +98,6 @@ const InstancePage = () => {
     }
   }, [staticNodes, uuid]);
 
-  useEffect(() => {
-    setIsReady(false);
-  }, [uuid]);
-
   const stats = useMemo(() => {
     if (!staticNode || !liveData) return undefined;
     return liveData[staticNode.uuid];
@@ -111,21 +105,6 @@ const InstancePage = () => {
 
   const node = staticNode;
   const isOnline = stats?.online ?? false;
-
-  useEffect(() => {
-    if (nodesLoading) {
-      setIsReady(false);
-      return;
-    }
-
-    if (!node) {
-      return;
-    }
-
-    const timer = setTimeout(() => setIsReady(true), 300);
-
-    return () => clearTimeout(timer);
-  }, [node, nodesLoading]);
 
   useEffect(() => {
     if (chartType === displayedChartType) {
@@ -153,6 +132,15 @@ const InstancePage = () => {
     setChartType(nextType);
   };
 
+  const handleBack = () => {
+    const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof historyIdx === "number" && historyIdx > 0) {
+      navigate(-1);
+    } else {
+      navigate("/");
+    }
+  };
+
   if (!node || !staticNode) {
     if (nodesLoading) {
       return (
@@ -168,17 +156,6 @@ const InstancePage = () => {
     );
   }
 
-  if (!isReady) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <Loading
-          text={t("instancePage.enteringNodeDetails")}
-          className={!nodesLoading ? "fade-out" : ""}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="text-card-foreground space-y-4 my-4 fade-in @container">
       <Card
@@ -189,7 +166,7 @@ const InstancePage = () => {
             className="flex-shrink-0"
             variant="outline"
             size="icon"
-            onClick={() => navigate(-1)}>
+            onClick={handleBack}>
             <ArrowLeft />
           </Button>
           <div className="flex items-center gap-2 min-w-0">

@@ -13,7 +13,7 @@ interface TagProps extends React.HTMLAttributes<HTMLDivElement> {
 // 解析带颜色的标签
 const parseTagWithColor = (tag: string) => {
   const colorMatch = tag.match(/<(\w+)>$/);
-  if (colorMatch && colorMatch) {
+  if (colorMatch) {
     const color = colorMatch[1].toLowerCase();
     const text = tag.replace(/<\w+>$/, "");
     // 检查颜色是否在完整的颜色列表中
@@ -41,9 +41,9 @@ const TagItem: React.FC<TagItemProps> = ({
 
   useLayoutEffect(() => {
     const element = tagRef.current;
-    if (element && element.scrollWidth > element.clientWidth) {
-      setIsOverflow(true);
-    }
+    setIsOverflow(
+      Boolean(element && element.scrollWidth > element.clientWidth)
+    );
   }, [text]);
 
   const tagContent = !enableTransparentTags ? (
@@ -80,10 +80,14 @@ const Tag = React.forwardRef<HTMLDivElement, TagProps>(
   ({ className, tags, ...props }, ref) => {
     const { enableTransparentTags, tagDefaultColorList } = useAppConfig();
 
-    const colorList = React.useMemo(() => {
-      return tagDefaultColorList
+    const colorList = React.useMemo<ColorType[]>(() => {
+      const valid = tagDefaultColorList
         .split(",")
-        .map((color: string) => color.trim()) as ColorType[];
+        .map((color: string) => color.trim().toLowerCase())
+        .filter((color): color is ColorType =>
+          allColors.includes(color as ColorType)
+        );
+      return valid.length > 0 ? valid : ["gray"];
     }, [tagDefaultColorList]);
 
     return (

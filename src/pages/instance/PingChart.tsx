@@ -15,7 +15,6 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { Label } from "@radix-ui/react-label";
 import type { NodeData } from "@/types/node";
 import Loading from "@/components/loading";
 import { usePingChart } from "@/hooks/usePingChart";
@@ -50,6 +49,15 @@ const PingChart = memo(({ node, hours }: PingChartProps) => {
   const [isResetting, setIsResetting] = useState(false);
   const isMobile = useIsMobile();
   const { t } = useLocale();
+
+  useEffect(() => {
+    setConnectBreaks(enableConnectBreaks);
+  }, [enableConnectBreaks]);
+
+  useEffect(() => {
+    setTimeRange(null);
+    setBrushIndices({});
+  }, [node.uuid, hours]);
 
   useEffect(() => {
     if (pingHistory?.tasks) {
@@ -89,45 +97,39 @@ const PingChart = memo(({ node, hours }: PingChartProps) => {
       6000,
       Math.max(800, Math.floor(fallbackIntervalSec * 1000 * 0.25))
     );
-    const grouped: Record<number, any> = {};
-    const anchors: number[] = [];
-    for (const rec of data) {
-      const ts = new Date(rec.time).getTime();
-      let anchor: number | null = null;
-      for (const a of anchors) {
-        if (Math.abs(a - ts) <= toleranceMs) {
-          anchor = a;
-          break;
-        }
+
+    // Pre-parse and sort timestamps ascending so anchor grouping runs in O(N log N)
+    const timedRecords = data
+      .map((rec) => ({ rec, ts: new Date(rec.time).getTime() }))
+      .filter((entry) => Number.isFinite(entry.ts))
+      .sort((a, b) => a.ts - b.ts);
+
+    if (!timedRecords.length) return [];
+
+    const merged: Array<{ ts: number; row: Record<string, any> }> = [];
+    for (const { rec, ts } of timedRecords) {
+      const lastGroup = merged[merged.length - 1];
+      if (lastGroup && ts - lastGroup.ts <= toleranceMs) {
+        lastGroup.row[rec.task_id] = rec.value < 0 ? null : rec.value;
+      } else {
+        const row: Record<string, any> = {
+          time: new Date(ts).toISOString(),
+          [rec.task_id]: rec.value < 0 ? null : rec.value,
+        };
+        merged.push({ ts, row });
       }
-      const use = anchor ?? ts;
-      if (!grouped[use]) {
-        grouped[use] = { time: new Date(use).toISOString() };
-        if (anchor === null) anchors.push(use);
-      }
-      grouped[use][rec.task_id] = rec.value < 0 ? null : rec.value;
     }
-    const merged = Object.values(grouped).sort(
-      (a: any, b: any) =>
-        new Date(a.time).getTime() - new Date(b.time).getTime()
-    );
 
-    if (!merged.length) return [];
-
-    const lastTs = new Date(
-      (merged as any[])[(merged as any[]).length - 1].time
-    ).getTime();
+    const lastTs = merged[merged.length - 1].ts;
     const fromTs = lastTs - hours * 3600_000;
     let startIdx = 0;
-    for (let i = 0; i < (merged as any[]).length; i++) {
-      const ts = new Date((merged as any[])[i].time).getTime();
-      if (ts >= fromTs) {
+    for (let i = 0; i < merged.length; i++) {
+      if (merged[i].ts >= fromTs) {
         startIdx = Math.max(0, i - 1);
         break;
       }
     }
-    const clipped = (merged as any[]).slice(startIdx);
-    return clipped;
+    return merged.slice(startIdx).map((entry) => entry.row);
   }, [pingHistory, hours]);
 
   const chartData = useMemo(() => {
@@ -135,14 +137,9 @@ const PingChart = memo(({ node, hours }: PingChartProps) => {
     const tasks = pingHistory?.tasks || [];
     if (!tasks.length || !full.length) return [];
 
-    if (cutPeak) {
-      const taskKeys = tasks.map((task) => String(task.id));
-      full = cutPeakValues(full, taskKeys);
-    }
-
     const keys = tasks.map((t) => String(t.id));
 
-    // 暂存-1导致的null值
+    // 先记录真实丢包（-1 转换得到的 null），防止平滑算法和线性插值覆盖掉真实丢包点
     const preservedNulls = new Set<string>();
     full.forEach((d, i) => {
       keys.forEach((key) => {
@@ -152,13 +149,17 @@ const PingChart = memo(({ node, hours }: PingChartProps) => {
       });
     });
 
+    if (cutPeak) {
+      full = cutPeakValues(full, keys);
+    }
+
     full = interpolateNullsLinear(full, keys, {
       maxGapMultiplier: 6,
       minCapMs: 2 * 60_000,
       maxCapMs: 30 * 60_000,
     });
 
-    // 恢复-1导致的null值
+    // 恢复 -1 导致的真实丢包 null 值
     full.forEach((d, i) => {
       keys.forEach((key) => {
         if (preservedNulls.has(`${i}-${key}`)) {
@@ -320,7 +321,7 @@ const PingChart = memo(({ node, hours }: PingChartProps) => {
                   checked={cutPeak}
                   onCheckedChange={setCutPeak}
                 />
-                <Label htmlFor="peak-shaving">{t("chart.smooth")}</Label>
+                <label htmlFor="peak-shaving">{t("chart.smooth")}</label>
                 <Tips className="nezha-chart-tip" size="18" color="currentColor">
                   <LocaleHtml html={t("chart.smoothTooltipContent")} />
                 </Tips>
@@ -331,9 +332,9 @@ const PingChart = memo(({ node, hours }: PingChartProps) => {
                   checked={connectBreaks}
                   onCheckedChange={setConnectBreaks}
                 />
-                <Label htmlFor="connect-breaks">
+                <label htmlFor="connect-breaks">
                   {t("chart.connectBreaks")}
-                </Label>
+                </label>
                 <Tips className="nezha-chart-tip" size="18" color="currentColor">
                   <LocaleHtml html={t("chart.connectBreaksTooltipContent")} />
                 </Tips>

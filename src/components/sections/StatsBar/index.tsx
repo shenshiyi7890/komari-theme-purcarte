@@ -130,13 +130,13 @@ export const StatsBar = (props: StatsBarProps) => {
                 <span className="purcarte-icon-upload">
                   {t("node.uploadPrefix")}
                 </span>{" "}
-                {formatBytes(stats.currentSpeedUp)}/s
+                {formatBytes(stats.currentSpeedUp, true)}
               </>,
               <>
                 <span className="purcarte-icon-download">
                   {t("node.downloadPrefix")}
                 </span>{" "}
-                {formatBytes(stats.currentSpeedDown)}/s
+                {formatBytes(stats.currentSpeedDown, true)}
               </>,
             ],
         isLabelVertical: !isMobile && isShowStatsInHeader,
@@ -206,7 +206,7 @@ export const StatsBar = (props: StatsBarProps) => {
         isMobile ? "text-xs p-2" : "text-sm px-4 min-w-[300px] min-h-[5rem]"
       )}>
       <div
-        className="nezha-stats-grid grid w-full gap-2 text-center items-center py-3"
+        className="nezha-stats-grid grid w-full gap-2 text-center items-center py-3 pr-7"
         style={{
           gridTemplateColumns: getGridTemplateColumns(),
           gridAutoRows: "min-content",
@@ -236,21 +236,19 @@ export const StatsBar = (props: StatsBarProps) => {
           </span>
         )}
       </div>
-      <div className="absolute right-2 top-2">
+      <div className="absolute right-2 top-2 flex flex-col gap-1">
         <StatsToggleMenu
           displayOptions={displayOptions}
           setDisplayOptions={setDisplayOptions}
         />
-      </div>
-      {enableSortControl && (
-        <div className="absolute right-2">
+        {enableSortControl && (
           <SortToggleMenu
             onSort={handleSort}
             sortKey={sortKey}
             sortDirection={sortDirection}
           />
-        </div>
-      )}
+        )}
+      </div>
     </Card>
   );
 };

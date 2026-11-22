@@ -19,7 +19,9 @@ export const CircleProgress: React.FC<CircleProgressProps> = ({
   showPercentage = true,
   color = "",
 }) => {
-  const percentage = Math.min(100, Math.max(0, (value / maxValue) * 100));
+  const rawPercentage =
+    maxValue > 0 && Number.isFinite(value) ? (value / maxValue) * 100 : 0;
+  const percentage = Math.min(100, Math.max(0, rawPercentage));
   const radius = size / 2 - strokeWidth / 2;
   const circumference = radius * 2 * Math.PI;
   const strokeDashoffset = circumference - (percentage / 100) * circumference;

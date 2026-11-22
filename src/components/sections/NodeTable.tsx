@@ -12,13 +12,15 @@ import { Tag } from "../ui/tag";
 import { useNodeCommons } from "@/hooks/useNodeCommons";
 import { CircleProgress } from "../ui/progress-circle";
 import { ProgressBar } from "../ui/progress-bar";
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import Instance from "@/pages/instance/Instance";
-import PingChart from "@/pages/instance/PingChart";
+import Loading from "@/components/loading";
 import { useAppConfig } from "@/config";
 import { useLocale } from "@/config/hooks";
 import { Card } from "../ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
+
+const PingChart = lazy(() => import("@/pages/instance/PingChart"));
 
 interface NodeTableProps {
   nodes: NodeData[];
@@ -219,7 +221,7 @@ const NodeTableRow = ({
                 )}
               </div>
             ) : (
-              <div className="ml-1 w-full item-center justify-center">
+              <div className="ml-1 w-full items-center justify-center">
                 {t("node.off")}
               </div>
             )}
@@ -375,13 +377,20 @@ const NodeTableRow = ({
           )}>
           {enableInstanceDetail && (
             <div className="col-span-1 @container">
-              <Instance node={node} />
+              {shouldRenderChart && <Instance node={node} />}
             </div>
           )}
           {enablePingChart && (
             <div className={enableInstanceDetail ? "col-span-2" : "col-span-3"}>
               {shouldRenderChart && (
-                <PingChart node={node} hours={pingChartTimeInPreview} />
+                <Suspense
+                  fallback={
+                    <div className="flex items-center justify-center min-h-90">
+                      <Loading text={t("chart.loading")} />
+                    </div>
+                  }>
+                  <PingChart node={node} hours={pingChartTimeInPreview} />
+                </Suspense>
               )}
             </div>
           )}

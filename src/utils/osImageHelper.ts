@@ -38,7 +38,7 @@ const osConfigs: OSConfig[] = [
   },
   {
     name: "Astra Linux",
-    image: "/assets/logo/os-astra.svg",
+    image: "/assets/logo/os-astra.png",
     keywords: ["astra", "astra linux"],
   },
   {
@@ -94,7 +94,7 @@ const osConfigs: OSConfig[] = [
   {
     name: "macOS",
     image: "/assets/logo/os-macos.svg",
-    keywords: ["macos"],
+    keywords: ["macos", "mac os", "darwin"],
   },
   {
     name: "Manjaro",
@@ -114,7 +114,7 @@ const osConfigs: OSConfig[] = [
   {
     name: "OpenCloudOS",
     image: "/assets/logo/os-opencloud.svg",
-    keywords: ["opencloud"],
+    keywords: ["opencloud", "opencloudos"],
   },
   {
     name: "openSUSE",
@@ -130,6 +130,11 @@ const osConfigs: OSConfig[] = [
     name: "Proxmox VE",
     image: "/assets/logo/os-proxmox.ico",
     keywords: ["proxmox", "proxmox ve"],
+  },
+  {
+    name: "QNAP",
+    image: "/assets/logo/os-qnap.svg",
+    keywords: ["qnap", "qts", "quts"],
   },
   {
     name: "Red Hat",
@@ -170,6 +175,14 @@ const defaultOSConfig: OSConfig = {
   keywords: ["unknown"],
 };
 
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const matchesKeyword = (input: string, keyword: string): boolean => {
+  const pattern = new RegExp(`(?<![a-z0-9])${escapeRegExp(keyword)}(?![a-z0-9])`);
+  return pattern.test(input);
+};
+
 /**
  * 根据输入字符串查找匹配的操作系统配置
  * @param osString - 操作系统相关的字符串
@@ -182,10 +195,10 @@ function findOSConfig(osString: string): OSConfig {
 
   const normalizedInput = osString.toLowerCase().trim();
 
-  // 遍历匹配配置
+  // 遍历匹配配置（使用词边界匹配避免 aarch64->arch、darwin->win 等误匹配）
   for (const config of osConfigs) {
     for (const keyword of config.keywords) {
-      if (normalizedInput.includes(keyword)) {
+      if (matchesKeyword(normalizedInput, keyword)) {
         return config;
       }
     }
