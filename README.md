@@ -22,7 +22,7 @@
 
 ### 本地开发与安全边界
 
-使用 Node 24.22.1 或更新的 24.x 安全补丁、Yarn 1.22.22。先运行 `yarn install --frozen-lockfile --ignore-scripts --registry https://registry.npmjs.org`，再运行 `yarn test`、`yarn build`。`yarn dev` 默认只监听本机；需要局域网调试时显式使用 `yarn dev --host`，不要将开发服务作为生产站点。
+使用 Node 24.24.0 或更新的 24.x 安全补丁、Yarn 1.22.22。先运行 `yarn install --frozen-lockfile --ignore-scripts --registry https://registry.npmjs.org`，再运行 `yarn test`、`yarn build`。`yarn dev` 默认只监听本机；需要局域网调试时显式使用 `yarn dev --host`，不要将开发服务作为生产站点。
 
 自定义文案只接受已有的默认文案叶子路径；未知路径及原型相关键会被忽略。图表提示只保留基础文字排版标签，不支持脚本、图片、链接、事件属性或自定义样式。
 

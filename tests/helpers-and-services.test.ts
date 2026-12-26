@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { formatBytes } from "../src/utils/formatHelper.js";
+import { formatBytes, formatPrice } from "../src/utils/formatHelper.js";
 import { getOSImage, getOSName } from "../src/utils/osImageHelper.js";
 import { WebSocketService } from "../src/services/api.js";
 
@@ -73,4 +73,10 @@ test("WebSocketService.disconnect prevents automatic reconnection", async () => 
       value: originalWebSocket,
     });
   }
+});
+
+test("formatPrice formats 184-day billing cycle as half-year", () => {
+  assert.equal(formatPrice(10, "$", 180), "$10.00/半年");
+  assert.equal(formatPrice(10, "$", 184), "$10.00/半年");
+  assert.equal(formatPrice(10, "$", 185), "$10.00/185天");
 });
